@@ -1,0 +1,148 @@
+#define TRIG_PIN 5
+#define ECHO_PIN 18
+
+#define GREEN_LED 25
+#define YELLOW_LED 26
+#define RED_LED 27
+
+#define BUZZER 14
+
+// Reference distance will be measured at startup
+float referenceDistance = 0;
+
+float measureDistance()
+{
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
+
+  if (duration == 0)
+  {
+    return -1;
+  }
+
+  float distance = duration * 0.0343 / 2;
+
+  return distance;
+}
+
+void setup()
+{
+  Serial.begin(115200);
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  pinMode(GREEN_LED, OUTPUT);
+  pinMode(YELLOW_LED, OUTPUT);
+  pinMode(RED_LED, OUTPUT);
+
+  pinMode(BUZZER, OUTPUT);
+
+  digitalWrite(GREEN_LED, LOW);
+  digitalWrite(YELLOW_LED, LOW);
+  digitalWrite(RED_LED, LOW);
+  digitalWrite(BUZZER, LOW);
+
+  Serial.println("Structural Displacement Monitor");
+  Serial.println("--------------------------------");
+
+  delay(2000);
+
+  // Take several readings for reference
+  float total = 0;
+  int validReadings = 0;
+
+  for (int i = 0; i < 10; i++)
+  {
+    float d = measureDistance();
+
+    if (d > 0)
+    {
+      total += d;
+      validReadings++;
+    }
+
+    delay(200);
+  }
+
+  if (validReadings > 0)
+  {
+    referenceDistance = total / validReadings;
+
+    Serial.print("Reference Distance: ");
+    Serial.print(referenceDistance, 2);
+    Serial.println(" cm");
+  }
+  else
+  {
+    Serial.println("Sensor error!");
+  }
+}
+
+void loop()
+{
+  float currentDistance = measureDistance();
+
+  if (currentDistance < 0)
+  {
+    Serial.println("No valid sensor reading");
+    delay(500);
+    return;
+  }
+
+  // Calculate displacement
+  float displacement = referenceDistance - currentDistance;
+
+  // Ignore very small negative values caused by sensor noise
+  if (displacement < 0)
+  {
+    displacement = 0;
+  }
+
+  Serial.print("Current Distance: ");
+  Serial.print(currentDistance, 2);
+  Serial.print(" cm | Displacement: ");
+  Serial.print(displacement, 2);
+  Serial.print(" cm | ");
+
+  // Example thresholds
+  if (displacement < 0.5)
+  {
+    digitalWrite(GREEN_LED, HIGH);
+    digitalWrite(YELLOW_LED, LOW);
+    digitalWrite(RED_LED, LOW);
+    digitalWrite(BUZZER, LOW);
+
+    Serial.println("SAFE");
+  }
+  else if (displacement < 1.5)
+  {
+    digitalWrite(GREEN_LED, LOW);
+    digitalWrite(YELLOW_LED, HIGH);
+    digitalWrite(RED_LED, LOW);
+
+    // Warning beep
+    digitalWrite(BUZZER, HIGH);
+    delay(100);
+    digitalWrite(BUZZER, LOW);
+
+    Serial.println("WARNING");
+  }
+  else
+  {
+    digitalWrite(GREEN_LED, LOW);
+    digitalWrite(YELLOW_LED, LOW);
+    digitalWrite(RED_LED, HIGH);
+    digitalWrite(BUZZER, HIGH);
+
+    Serial.println("DANGER");
+  }
+
+  delay(500);
+}
